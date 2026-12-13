@@ -525,6 +525,12 @@ body.mode-birthday .story-card {
   transform: scale(1.07);
 }
 
+.cd-tile.pikoon {
+  transform: scale(1.14);
+  box-shadow: 0 6px 0 #095c85, 0 0 22px 6px rgba(255, 226, 82, 0.92);
+  filter: brightness(1.15);
+}
+
 .cd-num {
   display: block;
   font-size: clamp(1.9rem, 4.4vw, 2.8rem);
@@ -2540,47 +2546,71 @@ body.mode-birthday .story-card {
     return Boolean(ctx && ctx.state === 'running');
   }
 
-  // Playful Numberblocks-style exciting countdown tick-tock groove!
-  function playCountdownGroove(stepNum) {
+  // Playful countdown tick + bright "ピコーン！" chime whenever ones digit of seconds is 0 (50, 40, 30, 20, 10, 00)!
+  function playCountdownGroove(secs) {
     if (!enabled) return;
     const ac = ctx;
     if (!ac || ac.state !== 'running') return;
 
     const now = ac.currentTime;
-    const beat = stepNum % 4;
-    // Soft tactile marimba/woodblock tick-tock alternating pitches
-    const freqs = [523.25, 659.25, 587.33, 783.99]; // C5, E5, D5, G5
-    const freq = freqs[beat];
 
+    if (secs % 10 === 0) {
+      // Classic bright Japanese "ピコーン！" chime (quick B5 -> resonant sparkling E6!)
+      const isZeroMinute = (secs === 0);
+      const o1 = ac.createOscillator();
+      const g1 = ac.createGain();
+      o1.type = 'sine';
+      o1.frequency.setValueAtTime(987.77, now); // B5 ("ピ")
+      g1.gain.setValueAtTime(0.001, now);
+      g1.gain.linearRampToValueAtTime(0.24, now + 0.008);
+      g1.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      o1.connect(g1);
+      g1.connect(ac.destination);
+      o1.start(now);
+      o1.stop(now + 0.12);
+
+      const o2 = ac.createOscillator();
+      const o2Over = ac.createOscillator();
+      const g2 = ac.createGain();
+      const g2Over = ac.createGain();
+      o2.type = 'sine';
+      o2Over.type = 'triangle';
+      o2.frequency.setValueAtTime(isZeroMinute ? 1567.98 : 1318.51, now + 0.075); // E6 ("コーン！"), slightly brighter G6 on 00s!
+      o2Over.frequency.setValueAtTime(isZeroMinute ? 3135.96 : 2637.02, now + 0.075);
+
+      g2.gain.setValueAtTime(0.001, now + 0.075);
+      g2.gain.linearRampToValueAtTime(0.26, now + 0.088);
+      g2.gain.exponentialRampToValueAtTime(0.001, now + 0.62);
+
+      g2Over.gain.setValueAtTime(0.001, now + 0.075);
+      g2Over.gain.linearRampToValueAtTime(0.07, now + 0.088);
+      g2Over.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+
+      o2.connect(g2);
+      g2.connect(ac.destination);
+      o2Over.connect(g2Over);
+      g2Over.connect(ac.destination);
+
+      o2.start(now + 0.075);
+      o2Over.start(now + 0.075);
+      o2.stop(now + 0.65);
+      o2Over.stop(now + 0.40);
+      return;
+    }
+
+    // Light crisp rhythmic tick-tock on non-zero seconds (1..9)
+    const freq = (secs % 2 === 0) ? 659.25 : 523.25; // alternating E5 / C5 gentle tick
     const osc = ac.createOscillator();
     const gain = ac.createGain();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(freq, now);
-    osc.frequency.exponentialRampToValueAtTime(freq * 0.99, now + 0.09);
-
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(beat === 0 ? 0.14 : 0.10, now + 0.008);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-
+    gain.gain.linearRampToValueAtTime(0.095, now + 0.006);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
     osc.connect(gain);
     gain.connect(ac.destination);
     osc.start(now);
-    osc.stop(now + 0.15);
-
-    // Subtle sparkle accent every 4th second to keep excitement bubbling!
-    if (beat === 3) {
-      const bell = ac.createOscillator();
-      const bg = ac.createGain();
-      bell.type = 'sine';
-      bell.frequency.setValueAtTime(1046.5, now + 0.06); // C6 sparkle
-      bg.gain.setValueAtTime(0.001, now + 0.06);
-      bg.gain.linearRampToValueAtTime(0.065, now + 0.075);
-      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
-      bell.connect(bg);
-      bg.connect(ac.destination);
-      bell.start(now + 0.06);
-      bell.stop(now + 0.30);
-    }
+    osc.stop(now + 0.11);
   }
 
   function playTick(urgent = false) {
@@ -5527,13 +5557,15 @@ body.mode-birthday .story-card {
 
     const secTile = document.getElementById('cd-tile-secs');
     if (secTile && activeMode === 'countdown') {
+      const isPikoon = (secs % 10 === 0);
       secTile.classList.add('tick');
-      setTimeout(() => secTile.classList.remove('tick'), 180);
+      if (isPikoon) secTile.classList.add('pikoon');
+      setTimeout(() => secTile.classList.remove('tick', 'pikoon'), isPikoon ? 420 : 180);
     }
 
-    // Play exciting countdown groove (automatically muted while playing mini-games!)
+    // Play countdown tick + "ピコーン！" when ones digit of seconds is 0 (50, 40, 30, 20, 10, 00)!
     if (playSoundTick && shouldPlayCountdownTick()) {
-      global.KenAudio.playCountdownGroove(tickBeatStep++);
+      global.KenAudio.playCountdownGroove(secs);
     }
     updateCountdownSoundBar();
 
@@ -5778,7 +5810,8 @@ body.mode-birthday .story-card {
         }
         global.KenAudio.unlock();
         setMiniGameActive(false);
-        global.KenAudio.playCountdownGroove(tickBeatStep++);
+        // Play an instant sample "ピコーン！" chime so Ken-chan hears the sound right on tap!
+        global.KenAudio.playCountdownGroove(10);
         setTimeout(updateCountdownSoundBar, 50);
       });
     }
